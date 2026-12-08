@@ -948,6 +948,7 @@ function updateTunerDisplay(note, freq, cents, isLive) {
 // ─── Pitch detection loop ─────────────────────────────────────────────────────
 
 let detectionCooldown = false; // prevent rapid-fire triggers
+let detectionGraceUntil = 0;  // timestamp before which detection is suppressed (lets previous note decay)
 
 // Hold the last detected note on screen for a short window after the signal drops
 let lastDetectedNote = null;
@@ -1031,7 +1032,7 @@ function pitchLoop() {
     // but low-frequency strings (especially low E) have noisier cent estimates that can
     // flicker past ±30 even when the note is squarely played.
     const successTolerance = Math.abs(lastDetectedCents) < 50;
-    if (isLive && !detectionCooldown && targetNote && level !== 0) {
+    if (isLive && !detectionCooldown && Date.now() > detectionGraceUntil && targetNote && level !== 0) {
       if (lastDetectedNote === targetNote && successTolerance) {
         consecutiveMatchFrames++;
         if (consecutiveMatchFrames >= MATCH_FRAMES_REQUIRED) {
@@ -1086,6 +1087,7 @@ function setChallenge(note, stringObj) {
   targetFreq   = noteFreqOnString(note, stringObj);
   challengeStart = Date.now();
   detectionCooldown = false;
+  detectionGraceUntil = Date.now() + 900; // suppress detection for 900ms so the previous note decays
   consecutiveMatchFrames = 0;
   wrongNotesThisChallenge = {};
   wrongNoteConsecutive = { note: null, count: 0 };
