@@ -4,9 +4,7 @@ A browser-based app for practicing note locations on the guitar fretboard. Uses 
 
 **[Try it live →](https://spinningplates.github.io/guitar-trainer/)**
 
-## How it works
-
-Grant microphone access when prompted, pick a level, and hit Start.
+## Modes
 
 ### Level 1 — All Strings
 A random note is chosen (e.g. G#). You find it on every string one at a time — Low E through High e. The six string dots at the bottom of the card track your progress. When you've found the note on all 6 strings the session ends and shows your total time, average per string, and a history of each attempt.
@@ -14,9 +12,23 @@ A random note is chosen (e.g. G#). You find it on every string one at a time —
 ### Level 2 — Random
 Each challenge is a random string *and* a random note. No predetermined order — pure drill.
 
+### Tuner
+A chromatic tuner. Shows the detected note with its octave (e.g. G#₂), a needle indicating how sharp or flat you are, the cents offset, and the frequency in Hz. Turns green when you're within ±15 cents. Useful for tuning up before a practice session.
+
+## Session history
+
+After each challenge, a row is added to the history showing the note, string, and time taken. If you played any wrong notes during the challenge, they appear as color-coded chips below the row:
+
+- **Lime** — 1 semitone away (very close)
+- **Yellow** — 2 semitones away
+- **Orange** — 3 semitones away
+- **Red** — 4+ semitones away
+
+Chips are sorted closest-to-target first. Hover a chip to see the exact semitone distance.
+
 ## Pitch detection
 
-The app listens through your mic and uses autocorrelation to identify the note you're playing, the same way a guitar tuner works. It will go green automatically when you hit the right note within ~50 cents (half a semitone), so a slightly out-of-tune guitar is fine.
+The app listens through your mic and uses autocorrelation to identify the note you're playing. It will go green automatically when you hit the right note within ~50 cents (half a semitone), so a slightly out-of-tune guitar is fine.
 
 The pitch panel shows:
 - **VOL bar** — confirms your mic is picking up the guitar
