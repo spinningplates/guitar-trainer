@@ -22,6 +22,7 @@ The pitch panel shows:
 - **VOL bar** — confirms your mic is picking up the guitar
 - **Detected note + frequency** — stays on screen briefly after you stop playing so you can read it
 - **Tuning bar** — shows how sharp or flat you are relative to the target note
+- **SENS slider** — adjusts mic sensitivity (1–10). Turn it up if the app is slow to respond on a phone mic or quiet acoustic; turn it down if it's triggering on background noise
 
 ## Timers
 
