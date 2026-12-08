@@ -338,6 +338,81 @@
     .btn.primary:hover { background: #9070ff; border-color: #9070ff; color: white; }
     .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
+    /* ---- Tuner display ---- */
+    .tuner-display {
+      display: none;
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px 20px;
+      text-align: center;
+      margin-bottom: 16px;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    .tuner-display.in-tune {
+      border-color: var(--green);
+      box-shadow: 0 0 32px var(--green-glow);
+    }
+    .tuner-note {
+      font-size: 5.5rem;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--text-muted);
+      transition: color 0.2s;
+    }
+    .tuner-note.in-tune { color: var(--green); }
+    .tuner-octave {
+      font-size: 2rem;
+      font-weight: 400;
+      vertical-align: super;
+      color: var(--text-muted);
+    }
+    .tuner-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-top: 10px;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+    .tuner-status { font-size: 0.8rem; }
+    .tuner-bar-wrap {
+      position: relative;
+      height: 8px;
+      background: var(--surface2);
+      border-radius: 4px;
+      margin: 14px 0 6px;
+    }
+    .tuner-bar {
+      position: absolute;
+      height: 100%;
+      width: 5px;
+      background: var(--accent2);
+      border-radius: 3px;
+      transition: left 0.07s linear;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+    .tuner-bar.in-tune { background: var(--green); }
+    .tuner-center-mark {
+      position: absolute;
+      left: 50%;
+      top: -3px;
+      width: 2px;
+      height: 14px;
+      background: var(--border);
+      transform: translateX(-50%);
+    }
+    .tuner-bar-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      padding: 0 2px;
+    }
+
     /* ---- History ---- */
     .history-section {
       width: 100%;
@@ -357,18 +432,34 @@
       gap: 4px;
     }
     .history-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 7px;
       padding: 7px 12px;
       font-size: 0.8rem;
     }
+    .hi-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
     .history-item .hi-note { color: var(--text); font-weight: 600; }
     .history-item .hi-string { color: var(--text-muted); }
     .history-item .hi-time { color: var(--accent2); }
+    .hi-wrongs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    .hi-wrong-chip {
+      font-size: 0.62rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: white;
+      font-weight: 600;
+      opacity: 0.9;
+    }
 
     /* ---- Mic permission warning ---- */
     .mic-warn {
@@ -405,6 +496,21 @@
 <div class="level-tabs">
   <button class="level-tab active" id="tab1" onclick="setLevel(1)">Level 1 — All Strings</button>
   <button class="level-tab" id="tab2" onclick="setLevel(2)">Level 2 — Random</button>
+  <button class="level-tab" id="tab0" onclick="setLevel(0)">Tuner</button>
+</div>
+
+<div class="tuner-display" id="tunerDisplay">
+  <div class="tuner-note" id="tunerNote">—</div>
+  <div class="tuner-bar-wrap">
+    <div class="tuner-center-mark"></div>
+    <div class="tuner-bar" id="tunerBar"></div>
+  </div>
+  <div class="tuner-bar-labels"><span>♭ Flat</span><span>In tune</span><span>Sharp ♯</span></div>
+  <div class="tuner-meta">
+    <span class="tuner-status" id="tunerStatus">Listening…</span>
+    <span id="tunerCents">— cents</span>
+    <span id="tunerFreq">— Hz</span>
+  </div>
 </div>
 
 <div class="challenge-card" id="challengeCard">
@@ -453,7 +559,7 @@
   </div>
 </div>
 
-<div class="timer-row">
+<div class="timer-row" id="timerRow">
   <div class="timer-box">
     <div class="timer-label">Current</div>
     <div class="timer-value" id="timerCurrent">0.0s</div>
@@ -474,7 +580,7 @@
   <button class="btn" id="stopBtn" onclick="stopSession()" disabled>Stop</button>
 </div>
 
-<div class="history-section">
+<div class="history-section" id="historySection">
   <div class="history-title">Session history</div>
   <div class="history-list" id="historyList"></div>
 </div>
@@ -680,25 +786,39 @@ let timerRaf = null;
 let bestTime = null;
 
 // History
-let history = [];         // [{note, string, timeMs}]
+let history = [];         // [{note, string, timeMs, wrongNotes: {noteName: true}}]
+
+// Wrong note tracking — recorded per challenge, debounced to avoid transient noise
+let wrongNotesThisChallenge = {};         // { noteName: true }
+let wrongNoteConsecutive = { note: null, count: 0 }; // require 3 frames before recording
 
 // ─── UI helpers ──────────────────────────────────────────────────────────────
 
 function setLevel(n) {
   level = n;
+  document.getElementById('tab0').classList.toggle('active', n === 0);
   document.getElementById('tab1').classList.toggle('active', n === 1);
   document.getElementById('tab2').classList.toggle('active', n === 2);
   if (!running) resetUI();
 }
 
 function resetUI() {
-  document.getElementById('challengeNote').textContent = '—';
-  document.getElementById('challengeString').textContent = level === 1
-    ? 'Press Start — will cycle through all strings'
-    : 'Press Start — random string & note each round';
-  document.getElementById('challengeCard').classList.remove('correct');
-  document.getElementById('stringProgress').style.display = level === 1 ? 'flex' : 'none';
-  buildStringDots();
+  const isTuner = level === 0;
+  document.getElementById('tunerDisplay').style.display  = isTuner ? 'block' : 'none';
+  document.getElementById('challengeCard').style.display = isTuner ? 'none'  : 'block';
+  document.getElementById('timerRow').style.display      = isTuner ? 'none'  : 'flex';
+  document.getElementById('historySection').style.display= isTuner ? 'none'  : 'block';
+  document.getElementById('skipBtn').style.display       = isTuner ? 'none'  : '';
+
+  if (!isTuner) {
+    document.getElementById('challengeNote').textContent = '—';
+    document.getElementById('challengeString').textContent = level === 1
+      ? 'Press Start — will cycle through all strings'
+      : 'Press Start — random string & note each round';
+    document.getElementById('challengeCard').classList.remove('correct');
+    document.getElementById('stringProgress').style.display = level === 1 ? 'flex' : 'none';
+    buildStringDots();
+  }
 }
 
 function buildStringDots(doneArr) {
@@ -715,8 +835,22 @@ function buildStringDots(doneArr) {
   });
 }
 
-function addHistory(note, strName, timeMs) {
-  history.unshift({ note, string: strName, timeMs });
+function semitoneDistance(a, b) {
+  const ai = NOTE_NAMES.indexOf(a), bi = NOTE_NAMES.indexOf(b);
+  if (ai === -1 || bi === -1) return 6;
+  const d = Math.abs(ai - bi);
+  return Math.min(d, 12 - d);
+}
+
+function wrongNoteColor(semitones) {
+  if (semitones <= 1) return '#84cc16'; // lime  — very close
+  if (semitones === 2) return '#eab308'; // yellow
+  if (semitones === 3) return '#f97316'; // orange
+  return '#ef4444';                      // red   — far off
+}
+
+function addHistory(note, strName, timeMs, wrongNotes = {}) {
+  history.unshift({ note, string: strName, timeMs, wrongNotes });
   if (history.length > 30) history.pop();
   renderHistory();
 }
@@ -727,10 +861,25 @@ function renderHistory() {
   history.forEach(h => {
     const item = document.createElement('div');
     item.className = 'history-item';
+
+    const wrongKeys = Object.keys(h.wrongNotes || {});
+    const wrongHtml = wrongKeys.length
+      ? `<div class="hi-wrongs">${
+          wrongKeys
+            .sort((a, b) => semitoneDistance(a, h.note) - semitoneDistance(b, h.note))
+            .map(w => {
+              const dist = semitoneDistance(w, h.note);
+              return `<span class="hi-wrong-chip" style="background:${wrongNoteColor(dist)}" title="${dist} semitone${dist===1?'':'s'} away">${w}</span>`;
+            }).join('')
+        }</div>`
+      : '';
+
     item.innerHTML = `
-      <span class="hi-note">${h.note}</span>
-      <span class="hi-string">on ${h.string}</span>
-      <span class="hi-time">${(h.timeMs/1000).toFixed(2)}s</span>
+      <div class="hi-row">
+        <span class="hi-note">${h.note}</span>
+        <span class="hi-string">on ${h.string}</span>
+        <span class="hi-time">${(h.timeMs/1000).toFixed(2)}s</span>
+      </div>${wrongHtml}
     `;
     list.appendChild(item);
   });
@@ -752,6 +901,48 @@ function showCorrect() {
   card.classList.add('correct');
   flash.classList.add('flash');
   setTimeout(() => { card.classList.remove('correct'); flash.classList.remove('flash'); }, 700);
+}
+
+// ─── Tuner display ───────────────────────────────────────────────────────────
+
+function updateTunerDisplay(note, freq, cents, isLive) {
+  const display  = document.getElementById('tunerDisplay');
+  const noteEl   = document.getElementById('tunerNote');
+  const barEl    = document.getElementById('tunerBar');
+  const statusEl = document.getElementById('tunerStatus');
+  const centsEl  = document.getElementById('tunerCents');
+  const freqEl   = document.getElementById('tunerFreq');
+
+  if (note && freq) {
+    const midi   = Math.round(freqToMidi(freq));
+    const octave = Math.floor(midi / 12) - 1;
+    noteEl.innerHTML = `${note}<span class="tuner-octave">${octave}</span>`;
+
+    const inTune = isLive && Math.abs(cents) < 15;
+    noteEl.className = 'tuner-note' + (inTune ? ' in-tune' : '');
+    display.classList.toggle('in-tune', inTune);
+
+    const pct = 50 + Math.max(-50, Math.min(50, cents));
+    barEl.style.left = pct + '%';
+    barEl.classList.toggle('in-tune', inTune);
+
+    statusEl.textContent = isLive
+      ? (inTune ? 'In tune' : (cents > 0 ? '▲ Sharp' : '▼ Flat'))
+      : 'Holding…';
+    statusEl.style.color = inTune ? 'var(--green)' : 'var(--text-muted)';
+    centsEl.textContent  = (cents >= 0 ? '+' : '') + cents.toFixed(0) + ' cents';
+    freqEl.textContent   = freq.toFixed(2) + ' Hz';
+  } else {
+    noteEl.innerHTML = '—';
+    noteEl.className = 'tuner-note';
+    display.classList.remove('in-tune');
+    barEl.classList.remove('in-tune');
+    barEl.style.left = '50%';
+    statusEl.textContent = 'Listening…';
+    statusEl.style.color = 'var(--text-muted)';
+    centsEl.textContent  = '— cents';
+    freqEl.textContent   = '— Hz';
+  }
 }
 
 // ─── Pitch detection loop ─────────────────────────────────────────────────────
@@ -832,18 +1023,39 @@ function pitchLoop() {
       noteEl.style.opacity = Math.max(0.3, 1 - age * 0.6).toFixed(2);
     }
 
-    // Check match against target (only on live signal, not held).
+    // Update tuner display (tuner mode only)
+    if (level === 0) updateTunerDisplay(lastDetectedNote, lastDetectedFreq, lastDetectedCents, isLive);
+
+    // Check match against target (only on live signal, not held, not in tuner mode).
     // Use ±50 cents for the success trigger — the visual bar still shows 30 cents as "in tune"
     // but low-frequency strings (especially low E) have noisier cent estimates that can
     // flicker past ±30 even when the note is squarely played.
     const successTolerance = Math.abs(lastDetectedCents) < 50;
-    if (isLive && !detectionCooldown && targetNote && lastDetectedNote === targetNote && successTolerance) {
-      consecutiveMatchFrames++;
-      if (consecutiveMatchFrames >= MATCH_FRAMES_REQUIRED) {
-        noteEl.classList.add('match');
-        onCorrect();
+    if (isLive && !detectionCooldown && targetNote && level !== 0) {
+      if (lastDetectedNote === targetNote && successTolerance) {
+        consecutiveMatchFrames++;
+        if (consecutiveMatchFrames >= MATCH_FRAMES_REQUIRED) {
+          noteEl.classList.add('match');
+          onCorrect();
+        }
+      } else {
+        consecutiveMatchFrames = 0;
+        noteEl.classList.remove('match');
+
+        // Track wrong notes — require 3 consecutive frames of the same note to avoid transients
+        if (lastDetectedNote && !wrongNotesThisChallenge[lastDetectedNote]) {
+          if (wrongNoteConsecutive.note === lastDetectedNote) {
+            wrongNoteConsecutive.count++;
+            if (wrongNoteConsecutive.count >= 3) {
+              wrongNotesThisChallenge[lastDetectedNote] = true;
+              wrongNoteConsecutive = { note: null, count: 0 };
+            }
+          } else {
+            wrongNoteConsecutive = { note: lastDetectedNote, count: 1 };
+          }
+        }
       }
-    } else {
+    } else if (!isLive || level === 0) {
       consecutiveMatchFrames = 0;
       noteEl.classList.remove('match');
     }
@@ -856,6 +1068,7 @@ function pitchLoop() {
     centsLbl.textContent = 'Listening…';
     barEl.classList.remove('in-tune');
     noteEl.classList.remove('match');
+    if (level === 0) updateTunerDisplay(null, null, 0, false);
   }
 
   rafId = requestAnimationFrame(pitchLoop);
@@ -874,6 +1087,8 @@ function setChallenge(note, stringObj) {
   challengeStart = Date.now();
   detectionCooldown = false;
   consecutiveMatchFrames = 0;
+  wrongNotesThisChallenge = {};
+  wrongNoteConsecutive = { note: null, count: 0 };
 
   document.getElementById('challengeNote').textContent = note;
   document.getElementById('challengeString').innerHTML =
@@ -885,7 +1100,7 @@ function onCorrect() {
   detectionCooldown = true;
   const elapsed = Date.now() - challengeStart;
   showCorrect();
-  addHistory(targetNote, targetString.label, elapsed);
+  addHistory(targetNote, targetString.label, elapsed, { ...wrongNotesThisChallenge });
 
   if (bestTime === null || elapsed < bestTime) {
     bestTime = elapsed;
@@ -978,15 +1193,21 @@ async function startSession() {
   if (!ok) return;
 
   running = true;
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('stopBtn').disabled  = false;
+
+  if (level === 0) {
+    // Tuner mode — just listen, no challenges or timers
+    rafId = requestAnimationFrame(pitchLoop);
+    return;
+  }
+
   sessionStart = Date.now();
   bestTime = null;
   history = [];
   renderHistory();
   document.getElementById('timerBest').textContent = '—';
-
-  document.getElementById('startBtn').disabled = true;
-  document.getElementById('skipBtn').disabled  = false;
-  document.getElementById('stopBtn').disabled  = false;
+  document.getElementById('skipBtn').disabled = false;
 
   if (level === 1) {
     l1Note      = pickRandomNote();
@@ -1007,7 +1228,7 @@ function skipChallenge() {
   if (!running) return;
   detectionCooldown = true;
   // Record as skipped (we show it without a time)
-  addHistory(targetNote + ' (skip)', targetString.label, Date.now() - challengeStart);
+  addHistory(targetNote + ' (skip)', targetString.label, Date.now() - challengeStart, { ...wrongNotesThisChallenge });
   nextChallenge();
 }
 
@@ -1020,8 +1241,12 @@ function stopSession() {
   document.getElementById('startBtn').disabled = false;
   document.getElementById('skipBtn').disabled  = true;
   document.getElementById('stopBtn').disabled  = true;
-  document.getElementById('challengeNote').textContent = '—';
-  document.getElementById('challengeString').textContent = 'Session ended. Press Start again.';
+  if (level === 0) {
+    updateTunerDisplay(null, null, 0, false);
+  } else {
+    document.getElementById('challengeNote').textContent = '—';
+    document.getElementById('challengeString').textContent = 'Session ended. Press Start again.';
+  }
   document.getElementById('pitchNote').textContent = '—';
   document.getElementById('pitchFreq').textContent = '— Hz';
 }
