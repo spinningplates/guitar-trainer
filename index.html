@@ -487,6 +487,138 @@
       z-index: 999;
     }
     .correct-flash.flash { opacity: 0.08; }
+
+    /* ---- Level 2 config ---- */
+    .l2-config {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+    .l2-config.show { display: flex; }
+    .l2-config select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      cursor: pointer;
+      outline: none;
+    }
+    .l2-config select:focus { border-color: var(--accent); }
+
+    /* ---- Score card ---- */
+    .score-card {
+      display: none;
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--green);
+      box-shadow: 0 0 32px var(--green-glow);
+      border-radius: 16px;
+      padding: 28px 24px;
+      text-align: center;
+    }
+    .score-grade {
+      font-size: 3.5rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .score-value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 4px;
+    }
+    .score-max { font-size: 1rem; color: var(--text-muted); font-weight: 400; }
+    .score-breakdown {
+      margin-top: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+      background: var(--surface2);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .score-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+    }
+    .score-row span:first-child { color: var(--text-muted); }
+    .score-sub { color: var(--text-muted); font-size: 0.75rem; }
+    .score-label {
+      margin-top: 14px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+    }
+
+    /* ---- Stats panel ---- */
+    .stats-panel {
+      display: none;
+      width: 100%;
+      max-width: 480px;
+      margin-top: 20px;
+    }
+    .stats-panel.show { display: block; }
+    .stats-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .stats-title {
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .stats-best {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .stats-best-label { font-size: 0.72rem; color: var(--text-muted); }
+    .stats-best-score { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
+    .stats-best-grade { font-size: 1.1rem; font-weight: 700; }
+    .stats-best-meta  { font-size: 0.68rem; color: var(--text-muted); margin-top: 2px; }
+    .stats-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .stats-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 12px;
+      font-size: 0.78rem;
+    }
+    .stats-row-left  { color: var(--text-muted); }
+    .stats-row-right { display: flex; align-items: center; gap: 10px; }
+    .stats-row-score { font-weight: 600; color: var(--text); }
+    .stats-row-grade {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: white;
+    }
+    .stats-empty { font-size: 0.8rem; color: var(--text-muted); padding: 16px 0; text-align: center; }
   </style>
 </head>
 <body>
@@ -497,6 +629,17 @@
   <button class="level-tab active" id="tab1" onclick="setLevel(1)">Level 1 — All Strings</button>
   <button class="level-tab" id="tab2" onclick="setLevel(2)">Level 2 — Random</button>
   <button class="level-tab" id="tab0" onclick="setLevel(0)">Tuner</button>
+</div>
+
+<div class="l2-config" id="l2Config">
+  <span>Questions:</span>
+  <select id="questionCountSelect" onchange="questionCount = +this.value">
+    <option value="6" selected>6</option>
+    <option value="12">12</option>
+    <option value="24">24</option>
+    <option value="36">36</option>
+  </select>
+  <span style="color:var(--text-muted);font-size:0.68rem">(all 6 strings, random order)</span>
 </div>
 
 <div class="tuner-display" id="tunerDisplay">
@@ -519,6 +662,8 @@
   <div class="challenge-string" id="challengeString">Press Start to begin</div>
   <div class="string-progress" id="stringProgress"></div>
 </div>
+
+<div class="score-card" id="scoreCard"></div>
 
 <div class="mic-warn" id="micWarn">
   Microphone access is needed for pitch detection. Click Allow when prompted.
@@ -578,7 +723,10 @@
   <button class="btn primary" id="startBtn" onclick="startSession()">Start</button>
   <button class="btn" id="skipBtn" onclick="skipChallenge()" disabled>Skip</button>
   <button class="btn" id="stopBtn" onclick="stopSession()" disabled>Stop</button>
+  <button class="btn" id="statsBtn" onclick="toggleStats()">Stats</button>
 </div>
+
+<div class="stats-panel" id="statsPanel"></div>
 
 <div class="history-section" id="historySection">
   <div class="history-title">Session history</div>
@@ -792,6 +940,134 @@ let history = [];         // [{note, string, timeMs, wrongNotes: {noteName: true
 let wrongNotesThisChallenge = {};         // { noteName: true }
 let wrongNoteConsecutive = { note: null, count: 0 }; // require 3 frames before recording
 
+// Level 2 question queue
+let questionCount = 6;
+let l2Queue = [];    // [{note, string}]
+let l2QueueIdx = 0;
+
+function generateL2Queue(count) {
+  const queue = [];
+  const batches = count / STRINGS.length;
+  for (let b = 0; b < batches; b++) {
+    const shuffled = [...STRINGS].sort(() => Math.random() - 0.5);
+    shuffled.forEach(str => queue.push({ note: pickRandomNote(), string: str }));
+  }
+  return queue;
+}
+
+// ─── Scoring ──────────────────────────────────────────────────────────────────
+
+function calculateScore(challenges) {
+  const real = challenges.filter(c => !c.note.includes('skip'));
+  if (!real.length) return { score: 0, accuracy: 0, avgTimeSec: 0, grade: 'D', cleanCount: 0, total: 0 };
+
+  const cleanCount  = real.filter(c => Object.keys(c.wrongNotes || {}).length === 0).length;
+  const accuracy    = Math.round(cleanCount / real.length * 100);
+  const avgTimeSec  = real.reduce((s, c) => s + c.timeMs, 0) / real.length / 1000;
+  // Speed score: 1s = 100pts, 10s = 0pts, linear
+  const speedScore  = Math.max(0, Math.min(100, Math.round(100 - (avgTimeSec - 1) * (100 / 9))));
+  const score       = Math.round(accuracy * 0.6 + speedScore * 0.4);
+  const grade       = score >= 90 ? 'S' : score >= 80 ? 'A' : score >= 70 ? 'B' : score >= 60 ? 'C' : 'D';
+
+  return { score, accuracy, avgTimeSec, grade, cleanCount, total: real.length };
+}
+
+function gradeColor(grade) {
+  return grade === 'S' ? 'var(--accent)' :
+         grade === 'A' ? 'var(--green)'  :
+         grade === 'B' ? 'var(--accent2)':
+         grade === 'C' ? 'var(--yellow)' : 'var(--red)';
+}
+
+function showScoreCard(scoreData, totalSec, levelLabel) {
+  const { score, accuracy, avgTimeSec, grade, cleanCount, total } = scoreData;
+  const card = document.getElementById('scoreCard');
+  card.style.display = 'block';
+  document.getElementById('challengeCard').style.display = 'none';
+
+  card.innerHTML = `
+    <div class="score-grade" style="color:${gradeColor(grade)}">${grade}</div>
+    <div class="score-value">${score}<span class="score-max">/100</span></div>
+    <div class="score-breakdown">
+      <div class="score-row"><span>Accuracy</span><span>${accuracy}% <span class="score-sub">(${cleanCount}/${total} clean)</span></span></div>
+      <div class="score-row"><span>Avg time</span><span>${avgTimeSec.toFixed(2)}s / note</span></div>
+      <div class="score-row"><span>Total time</span><span>${totalSec}s</span></div>
+      <div class="score-row"><span>Level</span><span>${levelLabel}</span></div>
+    </div>
+    <div class="score-label" style="margin-top:14px">Score = 60% accuracy + 40% speed</div>
+  `;
+}
+
+// ─── localStorage ─────────────────────────────────────────────────────────────
+
+const STORAGE_KEY = 'fretboard-trainer-v1';
+
+function loadSavedSessions() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
+}
+
+function saveSessionToStorage(data) {
+  const sessions = loadSavedSessions();
+  sessions.unshift(data);
+  if (sessions.length > 100) sessions.length = 100;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch {}
+}
+
+// ─── Stats panel ──────────────────────────────────────────────────────────────
+
+let statsOpen = false;
+
+function toggleStats() {
+  statsOpen = !statsOpen;
+  const panel = document.getElementById('statsPanel');
+  panel.classList.toggle('show', statsOpen);
+  document.getElementById('statsBtn').textContent = statsOpen ? 'Hide Stats' : 'Stats';
+  if (statsOpen) renderStats();
+}
+
+function renderStats() {
+  const sessions = loadSavedSessions();
+  const panel    = document.getElementById('statsPanel');
+
+  if (!sessions.length) {
+    panel.innerHTML = `
+      <div class="stats-header"><div class="stats-title">Stats</div></div>
+      <div class="stats-empty">No completed sessions yet.</div>
+    `;
+    return;
+  }
+
+  const best = sessions.reduce((b, s) => s.score > b.score ? s : b, sessions[0]);
+
+  const rows = sessions.slice(0, 30).map(s => {
+    const color = gradeColor(s.grade);
+    return `
+      <div class="stats-row">
+        <span class="stats-row-left">${s.date} · Lvl ${s.level === 1 ? '1' : '2'}${s.level === 1 ? ' · ' + s.note : ' · ' + s.questionCount + 'q'}</span>
+        <div class="stats-row-right">
+          <span class="stats-row-score">${s.score}/100</span>
+          <span class="stats-row-grade" style="background:${color}">${s.grade}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  panel.innerHTML = `
+    <div class="stats-header"><div class="stats-title">Stats</div></div>
+    <div class="stats-best">
+      <div>
+        <div class="stats-best-label">All-time best</div>
+        <div class="stats-best-meta">${best.date} · Lvl ${best.level === 1 ? '1' : '2'}${best.level === 1 ? ' · ' + best.note : ''} · avg ${best.avgTime}s</div>
+      </div>
+      <div style="text-align:right">
+        <div class="stats-best-score">${best.score}</div>
+        <div class="stats-best-grade" style="color:${gradeColor(best.grade)}">${best.grade}</div>
+      </div>
+    </div>
+    <div class="stats-list">${rows}</div>
+  `;
+}
+
 // ─── UI helpers ──────────────────────────────────────────────────────────────
 
 function setLevel(n) {
@@ -804,11 +1080,13 @@ function setLevel(n) {
 
 function resetUI() {
   const isTuner = level === 0;
-  document.getElementById('tunerDisplay').style.display  = isTuner ? 'block' : 'none';
-  document.getElementById('challengeCard').style.display = isTuner ? 'none'  : 'block';
-  document.getElementById('timerRow').style.display      = isTuner ? 'none'  : 'flex';
-  document.getElementById('historySection').style.display= isTuner ? 'none'  : 'block';
-  document.getElementById('skipBtn').style.display       = isTuner ? 'none'  : '';
+  document.getElementById('tunerDisplay').style.display   = isTuner ? 'block' : 'none';
+  document.getElementById('challengeCard').style.display  = isTuner ? 'none'  : 'block';
+  document.getElementById('scoreCard').style.display      = 'none';
+  document.getElementById('timerRow').style.display       = isTuner ? 'none'  : 'flex';
+  document.getElementById('historySection').style.display = isTuner ? 'none'  : 'block';
+  document.getElementById('skipBtn').style.display        = isTuner ? 'none'  : '';
+  document.getElementById('l2Config').classList.toggle('show', level === 2);
 
   if (!isTuner) {
     document.getElementById('challengeNote').textContent = '—';
@@ -1137,7 +1415,7 @@ function nextLevel1() {
   buildStringDots(l1Done);
 }
 
-function endLevel1Session() {
+function endSession(levelLabel, extraMeta) {
   running = false;
   if (rafId)    { cancelAnimationFrame(rafId); rafId = null; }
   if (timerRaf) { cancelAnimationFrame(timerRaf); timerRaf = null; }
@@ -1145,46 +1423,62 @@ function endLevel1Session() {
 
   const totalMs  = Date.now() - sessionStart;
   const totalSec = (totalMs / 1000).toFixed(2);
-
-  // Compute avg from history (exclude skips)
-  const real = history.filter(h => !h.note.includes('skip'));
-  const avg  = real.length
-    ? (real.reduce((s, h) => s + h.timeMs, 0) / real.length / 1000).toFixed(2)
-    : '—';
-  const best = real.length
-    ? (Math.min(...real.map(h => h.timeMs)) / 1000).toFixed(2)
-    : '—';
-
-  document.getElementById('challengeNote').textContent = l1Note;
-  document.getElementById('challengeString').innerHTML =
-    `Round complete! <span style="color:var(--green)">All 6 strings</span>`;
-  document.getElementById('challengeCard').classList.add('correct');
+  const scoreData = calculateScore(history);
 
   document.getElementById('timerCurrent').textContent = '—';
   document.getElementById('timerTotal').textContent   = totalSec + 's';
-  document.getElementById('timerBest').textContent    = best !== '—' ? best + 's' : '—';
-
-  // Swap Start button back
+  document.getElementById('timerBest').textContent    = bestTime !== null ? (bestTime/1000).toFixed(2) + 's' : '—';
   document.getElementById('startBtn').disabled = false;
   document.getElementById('skipBtn').disabled  = true;
   document.getElementById('stopBtn').disabled  = true;
 
-  // Show a summary row at the top of history
+  showScoreCard(scoreData, totalSec, levelLabel);
+
+  // Add summary row to per-session history list
   const list = document.getElementById('historyList');
   const summary = document.createElement('div');
   summary.className = 'history-item';
-  summary.style.cssText = 'border-color:var(--green);background:var(--green-glow);font-weight:600';
+  summary.style.cssText = `border-color:${gradeColor(scoreData.grade)};background:var(--surface2);font-weight:600`;
   summary.innerHTML = `
-    <span class="hi-note" style="color:var(--green)">${l1Note} — all strings</span>
-    <span class="hi-time" style="color:var(--green)">${totalSec}s total · avg ${avg}s</span>
+    <div class="hi-row">
+      <span class="hi-note" style="color:${gradeColor(scoreData.grade)}">${scoreData.grade} · ${scoreData.score}/100</span>
+      <span class="hi-time">${totalSec}s · avg ${scoreData.avgTimeSec.toFixed(2)}s</span>
+    </div>
   `;
   list.prepend(summary);
+
+  // Save to localStorage
+  saveSessionToStorage({
+    id:            Date.now(),
+    date:          new Date().toLocaleDateString(),
+    level,
+    note:          extraMeta.note  || null,
+    questionCount: extraMeta.count || null,
+    score:         scoreData.score,
+    accuracy:      scoreData.accuracy,
+    avgTime:       scoreData.avgTimeSec.toFixed(2),
+    totalTime:     totalSec,
+    grade:         scoreData.grade,
+  });
+
+  if (statsOpen) renderStats();
+}
+
+function endLevel1Session() {
+  endSession(`Level 1 · ${l1Note} · all strings`, { note: l1Note });
 }
 
 function nextLevel2() {
-  const note = pickRandomNote();
-  const str  = STRINGS[Math.floor(Math.random() * STRINGS.length)];
-  setChallenge(note, str);
+  if (l2QueueIdx >= l2Queue.length) {
+    endSession(`Level 2 · ${questionCount} questions`, { count: questionCount });
+    return;
+  }
+  const { note, string } = l2Queue[l2QueueIdx++];
+  setChallenge(note, string);
+
+  // Show progress in challenge string subtitle
+  document.getElementById('challengeString').innerHTML =
+    `on the <span>${string.label}</span> string <span style="color:var(--text-muted);font-size:0.8rem">(${l2QueueIdx}/${l2Queue.length})</span>`;
 }
 
 // ─── Session control ──────────────────────────────────────────────────────────
@@ -1211,6 +1505,10 @@ async function startSession() {
   document.getElementById('timerBest').textContent = '—';
   document.getElementById('skipBtn').disabled = false;
 
+  // Restore challenge card in case a score card is showing from last session
+  document.getElementById('scoreCard').style.display     = 'none';
+  document.getElementById('challengeCard').style.display = 'block';
+
   if (level === 1) {
     l1Note      = pickRandomNote();
     l1StringIdx = 0;
@@ -1219,6 +1517,8 @@ async function startSession() {
     setChallenge(l1Note, STRINGS[0]);
   } else {
     document.getElementById('stringProgress').style.display = 'none';
+    l2Queue    = generateL2Queue(questionCount);
+    l2QueueIdx = 0;
     nextLevel2();
   }
 
