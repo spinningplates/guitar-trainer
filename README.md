@@ -23,6 +23,13 @@ The pitch panel shows:
 - **Detected note + frequency** — stays on screen briefly after you stop playing so you can read it
 - **Tuning bar** — shows how sharp or flat you are relative to the target note
 - **SENS slider** — adjusts mic sensitivity (1–10). Turn it up if the app is slow to respond on a phone mic or quiet acoustic; turn it down if it's triggering on background noise
+- **IN selector** — appears after mic permission is granted if more than one audio input is detected. Use this to switch between your built-in mic and an external input like an iRig
+
+## Audio interfaces
+
+**iRig (mobile)** — plug the iRig into your phone before hitting Start. The IN selector will appear letting you choose the iRig input over the built-in mic. On iOS, inputs may show as generic names like "Input 1 / Input 2" rather than "iRig" — just try each one. Automatic gain control is disabled so the guitar signal comes through cleanly.
+
+**Focusrite or other USB interface (desktop)** — set it as your system default audio input before opening the app, or use the IN selector to pick it after granting mic permission.
 
 ## Timers
 
