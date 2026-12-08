@@ -626,6 +626,31 @@
       color: white;
     }
     .stats-empty { font-size: 0.8rem; color: var(--text-muted); padding: 24px 0; text-align: center; }
+
+    /* ---- Stats sub-tabs ---- */
+    .sv-tabs {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 20px;
+      background: var(--surface2);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .sv-tab {
+      flex: 1;
+      padding: 7px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      background: none;
+      border: none;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+    .sv-tab.active { background: var(--accent); color: white; }
   </style>
 </head>
 <body>
@@ -1022,6 +1047,13 @@ function saveSessionToStorage(data) {
 
 // ─── Stats view ───────────────────────────────────────────────────────────────
 
+let statsSubTab = 'overall'; // 'overall' | 'l1' | 'l2'
+
+function setStatsSubTab(tab) {
+  statsSubTab = tab;
+  renderStats();
+}
+
 function buildGraph(sessions) {
   const data = [...sessions].reverse().slice(-20); // oldest→newest, max 20
   if (data.length < 2) {
@@ -1081,11 +1113,25 @@ function buildGraph(sessions) {
 }
 
 function renderStats() {
-  const sessions = loadSavedSessions();
+  const all  = loadSavedSessions();
   const view = document.getElementById('statsView');
 
+  const subTabs = `
+    <div class="sv-tabs">
+      <button class="sv-tab ${statsSubTab === 'overall' ? 'active' : ''}" onclick="setStatsSubTab('overall')">Overall</button>
+      <button class="sv-tab ${statsSubTab === 'l1'      ? 'active' : ''}" onclick="setStatsSubTab('l1')">Level 1</button>
+      <button class="sv-tab ${statsSubTab === 'l2'      ? 'active' : ''}" onclick="setStatsSubTab('l2')">Level 2</button>
+    </div>
+  `;
+
+  const sessions = statsSubTab === 'l1' ? all.filter(s => s.level === 1)
+                 : statsSubTab === 'l2' ? all.filter(s => s.level === 2)
+                 : all;
+
   if (!sessions.length) {
-    view.innerHTML = `<div class="stats-empty">No completed sessions yet.<br>Finish a Level 1 or Level 2 session to start tracking your progress.</div>`;
+    const label = statsSubTab === 'l1' ? 'Level 1' : statsSubTab === 'l2' ? 'Level 2' : '';
+    view.innerHTML = subTabs +
+      `<div class="stats-empty">No ${label} sessions yet.<br>Finish a session to start tracking your progress.</div>`;
     return;
   }
 
@@ -1093,9 +1139,7 @@ function renderStats() {
 
   const rows = sessions.slice(0, 40).map(s => {
     const color = gradeColor(s.grade);
-    const meta  = s.level === 1
-      ? `Lvl 1 · ${s.note}`
-      : `Lvl 2 · ${s.questionCount}q`;
+    const meta  = s.level === 1 ? `Lvl 1 · ${s.note}` : `Lvl 2 · ${s.questionCount}q`;
     return `
       <div class="stats-row">
         <span class="stats-row-left">${s.date} · ${meta}</span>
@@ -1107,10 +1151,10 @@ function renderStats() {
     `;
   }).join('');
 
-  view.innerHTML = `
+  view.innerHTML = subTabs + `
     <div class="sv-best">
       <div>
-        <div class="sv-best-label">All-time best</div>
+        <div class="sv-best-label">Best score</div>
         <div class="sv-best-meta">${best.date} · ${best.level === 1 ? 'Lvl 1 · ' + best.note : 'Lvl 2 · ' + best.questionCount + 'q'} · avg ${best.avgTime}s/note</div>
       </div>
       <div style="text-align:right">
