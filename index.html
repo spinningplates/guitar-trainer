@@ -250,6 +250,28 @@
       text-align: right;
     }
 
+    /* ---- Input device selector ---- */
+    .device-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .device-select {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.72rem;
+      padding: 5px 8px;
+      cursor: pointer;
+      outline: none;
+    }
+    .device-select:focus { border-color: var(--accent); }
+    .device-row-hidden { display: none; }
+
     .cents-center {
       position: absolute;
       left: 50%;
@@ -423,6 +445,12 @@
       oninput="onSensitivityChange(this.value)">
     <div class="sensitivity-val" id="sensitivityVal">5</div>
   </div>
+  <div class="device-row device-row-hidden" id="deviceRow">
+    <div class="vol-label">IN</div>
+    <select class="device-select" id="deviceSelect" onchange="onDeviceChange(this.value)">
+      <option value="">Default mic</option>
+    </select>
+  </div>
 </div>
 
 <div class="timer-row">
@@ -558,21 +586,69 @@ function onSensitivityChange(val) {
   document.getElementById('sensitivityVal').textContent = val;
 }
 
+let selectedDeviceId = '';
+
 async function startMic() {
   if (audioCtx) return true;
   try {
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+    const constraints = {
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        ...(selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : {})
+      }
+    };
+    micStream = await navigator.mediaDevices.getUserMedia(constraints);
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     const source = audioCtx.createMediaStreamSource(micStream);
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = BUF_SIZE;
     source.connect(analyser);
     document.getElementById('micWarn').classList.remove('show');
+
+    // Now that we have permission, enumerate devices and populate the selector
+    await populateDeviceSelector();
     return true;
   } catch(e) {
     document.getElementById('micWarn').classList.add('show');
     return false;
   }
+}
+
+async function populateDeviceSelector() {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const inputs = devices.filter(d => d.kind === 'audioinput');
+    if (inputs.length <= 1) return; // only one input, no need for a selector
+
+    const select = document.getElementById('deviceSelect');
+    // Preserve current selection
+    const current = selectedDeviceId;
+    select.innerHTML = '<option value="">Default mic</option>';
+    inputs.forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Input ${inputs.indexOf(d) + 1}`;
+      if (d.deviceId === current) opt.selected = true;
+      select.appendChild(opt);
+    });
+
+    document.getElementById('deviceRow').classList.remove('device-row-hidden');
+  } catch(e) {
+    // enumerateDevices not supported — leave selector hidden
+  }
+}
+
+async function onDeviceChange(deviceId) {
+  selectedDeviceId = deviceId;
+  if (!running) return;
+  // Re-init mic with the new device mid-session
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (audioCtx) { audioCtx.close(); audioCtx = null; analyser = null; }
+  const ok = await startMic();
+  if (ok) rafId = requestAnimationFrame(pitchLoop);
 }
 
 function stopMic() {
