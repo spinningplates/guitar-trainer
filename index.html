@@ -52,11 +52,11 @@
       border: 1px solid var(--border);
     }
     .level-tab {
-      padding: 8px 20px;
+      padding: 8px 14px;
       border-radius: 7px;
       cursor: pointer;
-      font-size: 0.85rem;
-      letter-spacing: 0.08em;
+      font-size: 0.8rem;
+      letter-spacing: 0.05em;
       color: var(--text-muted);
       transition: all 0.2s;
       background: none;
@@ -559,40 +559,47 @@
       letter-spacing: 0.08em;
     }
 
-    /* ---- Stats panel ---- */
-    .stats-panel {
+    /* ---- Stats view (full dedicated page) ---- */
+    .stats-view {
       display: none;
       width: 100%;
       max-width: 480px;
-      margin-top: 20px;
     }
-    .stats-panel.show { display: block; }
-    .stats-header {
+    .stats-view.show { display: block; }
+
+    .sv-best {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      margin-bottom: 10px;
+      align-items: center;
+      margin-bottom: 16px;
     }
-    .stats-title {
-      font-size: 0.7rem;
+    .sv-best-label { font-size: 0.68rem; letter-spacing: 0.1em; color: var(--text-muted); text-transform: uppercase; }
+    .sv-best-meta  { font-size: 0.68rem; color: var(--text-muted); margin-top: 3px; }
+    .sv-best-score { font-size: 2rem; font-weight: 700; color: var(--accent); line-height: 1; }
+    .sv-best-grade { font-size: 1.2rem; font-weight: 700; margin-top: 2px; text-align: right; }
+
+    .sv-section { margin-bottom: 20px; }
+    .sv-section-title {
+      font-size: 0.68rem;
       letter-spacing: 0.12em;
       color: var(--text-muted);
       text-transform: uppercase;
+      margin-bottom: 10px;
     }
-    .stats-best {
+
+    /* Graph */
+    .sv-graph {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 14px 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
+      padding: 14px 10px 10px;
     }
-    .stats-best-label { font-size: 0.72rem; color: var(--text-muted); }
-    .stats-best-score { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
-    .stats-best-grade { font-size: 1.1rem; font-weight: 700; }
-    .stats-best-meta  { font-size: 0.68rem; color: var(--text-muted); margin-top: 2px; }
+
+    /* Session list */
     .stats-list {
       display: flex;
       flex-direction: column;
@@ -618,7 +625,7 @@
       border-radius: 4px;
       color: white;
     }
-    .stats-empty { font-size: 0.8rem; color: var(--text-muted); padding: 16px 0; text-align: center; }
+    .stats-empty { font-size: 0.8rem; color: var(--text-muted); padding: 24px 0; text-align: center; }
   </style>
 </head>
 <body>
@@ -626,9 +633,10 @@
 <h1>Fretboard Trainer</h1>
 
 <div class="level-tabs">
-  <button class="level-tab active" id="tab1" onclick="setLevel(1)">Level 1 — All Strings</button>
-  <button class="level-tab" id="tab2" onclick="setLevel(2)">Level 2 — Random</button>
+  <button class="level-tab active" id="tab1" onclick="setLevel(1)">Level 1</button>
+  <button class="level-tab" id="tab2" onclick="setLevel(2)">Level 2</button>
   <button class="level-tab" id="tab0" onclick="setLevel(0)">Tuner</button>
+  <button class="level-tab" id="tabStats" onclick="setLevel('stats')">Stats</button>
 </div>
 
 <div class="l2-config" id="l2Config">
@@ -719,14 +727,13 @@
   </div>
 </div>
 
-<div class="controls">
+<div class="controls" id="gameControls">
   <button class="btn primary" id="startBtn" onclick="startSession()">Start</button>
   <button class="btn" id="skipBtn" onclick="skipChallenge()" disabled>Skip</button>
   <button class="btn" id="stopBtn" onclick="stopSession()" disabled>Stop</button>
-  <button class="btn" id="statsBtn" onclick="toggleStats()">Stats</button>
 </div>
 
-<div class="stats-panel" id="statsPanel"></div>
+<div class="stats-view" id="statsView"></div>
 
 <div class="history-section" id="historySection">
   <div class="history-title">Session history</div>
@@ -1013,37 +1020,85 @@ function saveSessionToStorage(data) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch {}
 }
 
-// ─── Stats panel ──────────────────────────────────────────────────────────────
+// ─── Stats view ───────────────────────────────────────────────────────────────
 
-let statsOpen = false;
+function buildGraph(sessions) {
+  const data = [...sessions].reverse().slice(-20); // oldest→newest, max 20
+  if (data.length < 2) {
+    return '<div class="stats-empty" style="padding:20px 0">Complete 2 or more sessions to see your progression chart.</div>';
+  }
 
-function toggleStats() {
-  statsOpen = !statsOpen;
-  const panel = document.getElementById('statsPanel');
-  panel.classList.toggle('show', statsOpen);
-  document.getElementById('statsBtn').textContent = statsOpen ? 'Hide Stats' : 'Stats';
-  if (statsOpen) renderStats();
+  const W = 440, H = 155;
+  const ml = 28, mr = 12, mt = 14, mb = 6;
+  const pw = W - ml - mr, ph = H - mt - mb;
+
+  const pts = data.map((s, i) => ({
+    x: ml + (i / (data.length - 1)) * pw,
+    y: mt + ph - (s.score / 100) * ph,
+    score: s.score,
+    grade: s.grade,
+    date:  s.date
+  }));
+
+  const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const areaPath = linePath
+    + ` L${pts[pts.length-1].x.toFixed(1)},${(mt+ph).toFixed(1)}`
+    + ` L${pts[0].x.toFixed(1)},${(mt+ph).toFixed(1)} Z`;
+
+  const grids = [25, 50, 75, 100].map(v => {
+    const y = (mt + ph - (v / 100) * ph).toFixed(1);
+    return `<line x1="${ml}" y1="${y}" x2="${W-mr}" y2="${y}" stroke="var(--border)" stroke-width="1"/>
+            <text x="${ml-5}" y="${(parseFloat(y)+3.5).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="9" font-family="monospace">${v}</text>`;
+  }).join('');
+
+  const dots = pts.map((p, i) => {
+    const isLast = i === pts.length - 1;
+    return `
+      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isLast ? 5 : 4}"
+        fill="${gradeColor(p.grade)}" stroke="var(--surface)" stroke-width="2">
+        <title>${p.score}/100 · Grade ${p.grade} · ${p.date}</title>
+      </circle>
+      ${isLast ? `<text x="${p.x.toFixed(1)}" y="${(p.y - 10).toFixed(1)}" text-anchor="middle"
+        fill="${gradeColor(p.grade)}" font-size="10" font-family="monospace" font-weight="bold">${p.score}</text>` : ''}
+    `;
+  }).join('');
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible">
+      <defs>
+        <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--accent2)" stop-opacity="0.3"/>
+          <stop offset="100%" stop-color="var(--accent2)" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      ${grids}
+      <path d="${areaPath}" fill="url(#areaGrad)"/>
+      <path d="${linePath}" fill="none" stroke="var(--accent2)" stroke-width="2"
+        stroke-linejoin="round" stroke-linecap="round"/>
+      ${dots}
+    </svg>
+  `;
 }
 
 function renderStats() {
   const sessions = loadSavedSessions();
-  const panel    = document.getElementById('statsPanel');
+  const view = document.getElementById('statsView');
 
   if (!sessions.length) {
-    panel.innerHTML = `
-      <div class="stats-header"><div class="stats-title">Stats</div></div>
-      <div class="stats-empty">No completed sessions yet.</div>
-    `;
+    view.innerHTML = `<div class="stats-empty">No completed sessions yet.<br>Finish a Level 1 or Level 2 session to start tracking your progress.</div>`;
     return;
   }
 
   const best = sessions.reduce((b, s) => s.score > b.score ? s : b, sessions[0]);
 
-  const rows = sessions.slice(0, 30).map(s => {
+  const rows = sessions.slice(0, 40).map(s => {
     const color = gradeColor(s.grade);
+    const meta  = s.level === 1
+      ? `Lvl 1 · ${s.note}`
+      : `Lvl 2 · ${s.questionCount}q`;
     return `
       <div class="stats-row">
-        <span class="stats-row-left">${s.date} · Lvl ${s.level === 1 ? '1' : '2'}${s.level === 1 ? ' · ' + s.note : ' · ' + s.questionCount + 'q'}</span>
+        <span class="stats-row-left">${s.date} · ${meta}</span>
         <div class="stats-row-right">
           <span class="stats-row-score">${s.score}/100</span>
           <span class="stats-row-grade" style="background:${color}">${s.grade}</span>
@@ -1052,34 +1107,59 @@ function renderStats() {
     `;
   }).join('');
 
-  panel.innerHTML = `
-    <div class="stats-header"><div class="stats-title">Stats</div></div>
-    <div class="stats-best">
+  view.innerHTML = `
+    <div class="sv-best">
       <div>
-        <div class="stats-best-label">All-time best</div>
-        <div class="stats-best-meta">${best.date} · Lvl ${best.level === 1 ? '1' : '2'}${best.level === 1 ? ' · ' + best.note : ''} · avg ${best.avgTime}s</div>
+        <div class="sv-best-label">All-time best</div>
+        <div class="sv-best-meta">${best.date} · ${best.level === 1 ? 'Lvl 1 · ' + best.note : 'Lvl 2 · ' + best.questionCount + 'q'} · avg ${best.avgTime}s/note</div>
       </div>
       <div style="text-align:right">
-        <div class="stats-best-score">${best.score}</div>
-        <div class="stats-best-grade" style="color:${gradeColor(best.grade)}">${best.grade}</div>
+        <div class="sv-best-score">${best.score}</div>
+        <div class="sv-best-grade" style="color:${gradeColor(best.grade)}">${best.grade}</div>
       </div>
     </div>
-    <div class="stats-list">${rows}</div>
+    <div class="sv-section">
+      <div class="sv-section-title">Progression (last ${Math.min(sessions.length, 20)} sessions)</div>
+      <div class="sv-graph">${buildGraph(sessions)}</div>
+    </div>
+    <div class="sv-section">
+      <div class="sv-section-title">Session history</div>
+      <div class="stats-list">${rows}</div>
+    </div>
   `;
 }
 
 // ─── UI helpers ──────────────────────────────────────────────────────────────
+
+const GAME_ELEMENTS = ['l2Config','tunerDisplay','challengeCard','scoreCard',
+                       'micWarn','pitchDisplay','timerRow','gameControls','historySection'];
 
 function setLevel(n) {
   level = n;
   document.getElementById('tab0').classList.toggle('active', n === 0);
   document.getElementById('tab1').classList.toggle('active', n === 1);
   document.getElementById('tab2').classList.toggle('active', n === 2);
+  document.getElementById('tabStats').classList.toggle('active', n === 'stats');
   if (!running) resetUI();
 }
 
 function resetUI() {
+  const isStats = level === 'stats';
   const isTuner = level === 0;
+
+  // Show/hide the stats view vs game elements
+  document.getElementById('statsView').classList.toggle('show', isStats);
+  GAME_ELEMENTS.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = isStats ? 'none' : '';
+  });
+
+  if (isStats) {
+    renderStats();
+    return;
+  }
+
+  // Fine-tune game element visibility within game view
   document.getElementById('tunerDisplay').style.display   = isTuner ? 'block' : 'none';
   document.getElementById('challengeCard').style.display  = isTuner ? 'none'  : 'block';
   document.getElementById('scoreCard').style.display      = 'none';
@@ -1091,7 +1171,7 @@ function resetUI() {
   if (!isTuner) {
     document.getElementById('challengeNote').textContent = '—';
     document.getElementById('challengeString').textContent = level === 1
-      ? 'Press Start — will cycle through all strings'
+      ? 'Press Start — will cycle through all 6 strings'
       : 'Press Start — random string & note each round';
     document.getElementById('challengeCard').classList.remove('correct');
     document.getElementById('stringProgress').style.display = level === 1 ? 'flex' : 'none';
@@ -1461,7 +1541,7 @@ function endSession(levelLabel, extraMeta) {
     grade:         scoreData.grade,
   });
 
-  if (statsOpen) renderStats();
+  if (level === 'stats') renderStats();
 }
 
 function endLevel1Session() {
