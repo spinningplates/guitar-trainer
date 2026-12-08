@@ -455,36 +455,35 @@ function autoCorrelate(buf, sampleRate) {
   rms = Math.sqrt(rms / SIZE);
   if (rms < 0.003) return -1; // silence / noise floor
 
-  // Work on the full buffer — do NOT trim by amplitude threshold.
-  // Trimming (designed for voice/microphone pops) destroys the guitar signal,
-  // especially the decay portion needed to establish the fundamental.
-  const N = SIZE;
-  const MAX_LAG = Math.floor(N / 2);
+  // Restrict lag range to guitar frequencies only: 70 Hz–1300 Hz.
+  // This cuts the autocorrelation work from ~2048 iterations down to ~600,
+  // which makes a noticeable difference on mobile CPUs.
+  const minLag = Math.floor(sampleRate / 1300); // ~34 samples at 44100 Hz
+  const maxLag = Math.ceil(sampleRate / 70);    // ~630 samples at 44100 Hz
+  const cappedMaxLag = Math.min(maxLag, Math.floor(SIZE / 2));
 
-  // Normalized autocorrelation (YIN-style): avoids bias toward lag=0
-  const c = new Float32Array(MAX_LAG);
-  for (let lag = 0; lag < MAX_LAG; lag++) {
-    let sum = 0;
-    for (let j = 0; j < N - lag; j++) sum += buf[j] * buf[j + lag];
-    c[lag] = sum;
-  }
-  // Normalize by c[0] so the peak we look for is a true correlation ratio
-  const c0 = c[0];
+  // Compute c[0] separately for normalization (uses full buffer length for accuracy)
+  let c0 = 0;
+  for (let j = 0; j < SIZE; j++) c0 += buf[j] * buf[j];
   if (c0 === 0) return -1;
-  for (let i = 0; i < MAX_LAG; i++) c[i] /= c0;
 
-  // Skip initial descent from lag=0, then find highest peak
-  let d = 0;
-  while (d < MAX_LAG - 1 && c[d] > c[d + 1]) d++;
+  // Normalized autocorrelation over guitar lag range only
+  const c = new Float32Array(cappedMaxLag + 1);
+  for (let lag = minLag; lag <= cappedMaxLag; lag++) {
+    let sum = 0;
+    for (let j = 0; j < SIZE - lag; j++) sum += buf[j] * buf[j + lag];
+    c[lag] = sum / c0;
+  }
 
+  // Find the highest peak in the lag range
   let maxVal = -1, maxPos = -1;
-  for (let i = d; i < MAX_LAG; i++) {
+  for (let i = minLag; i <= cappedMaxLag; i++) {
     if (c[i] > maxVal) { maxVal = c[i]; maxPos = i; }
   }
 
   // Reject weak correlations (noisy room, sustained silence between plucks)
   if (maxVal < 0.4) return -1;
-  if (maxPos < 2 || maxPos >= MAX_LAG - 1) return -1;
+  if (maxPos <= minLag || maxPos >= cappedMaxLag) return -1;
 
   // Parabolic interpolation for sub-sample accuracy
   const x1 = c[maxPos - 1], x2 = c[maxPos], x3 = c[maxPos + 1];
@@ -492,10 +491,7 @@ function autoCorrelate(buf, sampleRate) {
   const b = (x3 - x1) / 2;
   const T0 = a ? maxPos - b / (2 * a) : maxPos;
 
-  const freq = sampleRate / T0;
-  // Clamp to guitar range: low E2 (82 Hz) down to open low E, up to 1200 Hz (high frets)
-  if (freq < 70 || freq > 1300) return -1;
-  return freq;
+  return sampleRate / T0;
 }
 
 // ─── Audio setup ─────────────────────────────────────────────────────────────
@@ -635,10 +631,10 @@ let lastDetectedCents = 0;
 let lastDetectedAt = 0;
 const HOLD_MS = 600; // how long to keep showing the note after signal disappears
 
-// Require the target note to be detected N frames in a row before triggering success.
-// Low-frequency strings produce noisier pitch estimates, so a single frame isn't reliable.
+// Single-frame match is enough — the ±50 cent tolerance already filters noise,
+// and removing the consecutive-frame wait noticeably improves responsiveness on mobile.
 let consecutiveMatchFrames = 0;
-const MATCH_FRAMES_REQUIRED = 2;
+const MATCH_FRAMES_REQUIRED = 1;
 
 function pitchLoop() {
   if (!analyser || !running) return;
