@@ -16,8 +16,14 @@ Each challenge is a random string and a random note. A dropdown lets you choose 
 A chromatic tuner. Shows the detected note with its octave (e.g. G#₂), a needle indicating how sharp or flat you are, the cents offset, and the frequency in Hz. Turns green when you're within ±15 cents. Useful for tuning up before a practice session.
 
 ### Stats
-A dedicated view showing your practice history and progression. Includes:
-- **All-time best** — highest score with grade, date, and avg time per note
+A dedicated view showing your practice history and progression. Three sub-tabs let you filter the data:
+
+- **Overall** — all sessions combined
+- **Level 1** — Level 1 sessions only
+- **Level 2** — Level 2 sessions only
+
+Each sub-tab shows:
+- **Best score** — highest score with grade, date, and avg time per note
 - **Progression graph** — line chart of your last 20 sessions with grade-colored dots and a score label on the most recent session. Hover any dot for details.
 - **Session history** — up to 40 recent sessions with score, grade, level, and note/question count
 
