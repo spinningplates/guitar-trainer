@@ -208,6 +208,48 @@
     .vol-bar.loud { background: var(--green); }
     .vol-bar.clip { background: var(--red); }
 
+    /* ---- Sensitivity slider ---- */
+    .sensitivity-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .sensitivity-row .vol-label { min-width: 32px; }
+    .sensitivity-slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--surface2);
+      outline: none;
+      cursor: pointer;
+    }
+    .sensitivity-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    .sensitivity-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+    }
+    .sensitivity-val {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      min-width: 28px;
+      text-align: right;
+    }
+
     .cents-center {
       position: absolute;
       left: 50%;
@@ -374,6 +416,13 @@
     <div class="cents-center"></div>
     <div class="cents-bar" id="centsBar"></div>
   </div>
+  <div class="sensitivity-row">
+    <div class="vol-label">SENS</div>
+    <input type="range" class="sensitivity-slider" id="sensitivitySlider"
+      min="1" max="10" step="1" value="5"
+      oninput="onSensitivityChange(this.value)">
+    <div class="sensitivity-val" id="sensitivityVal">5</div>
+  </div>
 </div>
 
 <div class="timer-row">
@@ -453,7 +502,7 @@ function autoCorrelate(buf, sampleRate) {
   let rms = 0;
   for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
   rms = Math.sqrt(rms / SIZE);
-  if (rms < 0.003) return -1; // silence / noise floor
+  if (rms < rmsThreshold) return -1; // silence / noise floor
 
   // Restrict lag range to guitar frequencies only: 70 Hz–1300 Hz.
   // This cuts the autocorrelation work from ~2048 iterations down to ~600,
@@ -499,6 +548,15 @@ function autoCorrelate(buf, sampleRate) {
 let audioCtx = null, analyser = null, micStream = null, rafId = null;
 // 4096 samples at 44100 Hz = ~93 ms window, gives ~5 full periods of low E (82 Hz)
 const BUF_SIZE = 4096;
+
+// Sensitivity: slider 1–10 maps to RMS threshold 0.015–0.001 (higher = picks up quieter signal)
+let rmsThreshold = 0.003;
+
+function onSensitivityChange(val) {
+  // Slider 1 (least sensitive) → 0.015, slider 10 (most sensitive) → 0.001
+  rmsThreshold = 0.001 + (10 - val) * (0.015 - 0.001) / 9;
+  document.getElementById('sensitivityVal').textContent = val;
+}
 
 async function startMic() {
   if (audioCtx) return true;
